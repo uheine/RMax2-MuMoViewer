@@ -34,6 +34,13 @@ final class AppModel: ObservableObject {
             defaults.set(predictionMilliseconds, forKey: Keys.prediction)
         }
     }
+    @Published var stereoMode: StereoMode {
+        didSet {
+            renderer?.stereoMode = stereoMode
+            defaults.set(stereoMode.rawValue, forKey: Keys.stereo)
+        }
+    }
+    @Published private(set) var convertProgress: Double?
     @Published private(set) var displays: [SourceDisplay] = []
     @Published private(set) var captureState: CaptureState = .idle
     @Published private(set) var message: String?
@@ -51,7 +58,7 @@ final class AppModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private enum Keys {
-        static let display = "sourceDisplayID", width = "screenAngularWidth", prediction = "predictionMs", elevation = "elevationDegrees"
+        static let display = "sourceDisplayID", width = "screenAngularWidth", prediction = "predictionMs", elevation = "elevationDegrees", stereo = "stereoMode"
     }
     static let defaultPredictionMilliseconds = 20
 
@@ -64,6 +71,7 @@ final class AppModel: ObservableObject {
         let w = defaults.float(forKey: Keys.width)
         screenAngularWidthDegrees = w == 0 ? 36 : w
         elevationDegrees = defaults.float(forKey: Keys.elevation)
+        stereoMode = defaults.string(forKey: Keys.stereo).flatMap(StereoMode.init(rawValue:)) ?? .off
         predictionMilliseconds = defaults.object(forKey: Keys.prediction) as? Int ?? Self.defaultPredictionMilliseconds
 
         source.onStateChange = { [weak self] state in
@@ -161,6 +169,7 @@ final class AppModel: ObservableObject {
         r.geometry.screenAngularWidthDegrees = screenAngularWidthDegrees
         r.geometry.elevationDegrees = elevationDegrees
         r.predictionSeconds = Float(predictionMilliseconds) / 1000
+        r.stereoMode = stereoMode
         renderer = r
         window.view.delegate = r
         window.show(on: screen)
@@ -178,6 +187,33 @@ final class AppModel: ObservableObject {
         window.view.delegate = nil
         renderer = nil
         Task { await source.stop() }
+    }
+
+    /// Fragt Quelle und Ziel ab und wandelt ein Spatial Video in Full-SBS um.
+    func convertSpatialVideo() {
+        guard convertProgress == nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.movie]
+        open.message = "Spatial Video (iPhone, MV-HEVC) wählen"
+        guard open.runModal() == .OK, let input = open.url else { return }
+        let save = NSSavePanel()
+        save.allowedContentTypes = [.quickTimeMovie]
+        save.nameFieldStringValue = input.deletingPathExtension().lastPathComponent + "-SBS.mov"
+        guard save.runModal() == .OK, let output = save.url else { return }
+        message = nil
+        convertProgress = 0
+        Task {
+            do {
+                try await SpatialConverter().convert(from: input, to: output) { value in
+                    Task { @MainActor in self.convertProgress = value }
+                }
+                message = "SBS-Video gespeichert: \(output.lastPathComponent)"
+            } catch {
+                message = "Konvertierung fehlgeschlagen: \(error.localizedDescription)"
+            }
+            convertProgress = nil
+        }
     }
 
     func recenter() {

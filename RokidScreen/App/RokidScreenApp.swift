@@ -69,8 +69,19 @@ struct MenuView: View {
                 Text("Höhe: \(Int(model.elevationDegrees))°")
                 Slider(value: $model.elevationDegrees, in: -90...90, step: 1)
             }
+            Picker("3D-Modus", selection: $model.stereoMode) {
+                Text("Aus (Brille 2D)").tag(StereoMode.off)
+                Text("SBS-Video (Brille 3D)").tag(StereoMode.sideBySide)
+                Text("2D auf 3D-Brille").tag(StereoMode.duplicated)
+            }
             Picker("Vorausrechnung", selection: $model.predictionMilliseconds) {
                 ForEach([0, 10, 20, 30, 40], id: \.self) { Text("\($0) ms").tag($0) }
+            }
+            Divider()
+            if let progress = model.convertProgress {
+                ProgressView("Konvertiere …", value: progress)
+            } else {
+                Button("Spatial Video → SBS umwandeln …") { model.convertSpatialVideo() }
             }
             Divider()
             Button("Beenden") { NSApplication.shared.terminate(nil) }
