@@ -31,9 +31,9 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     /// Alle Monitore außer der Brille selbst.
-    func availableDisplays() async throws -> [SCDisplay] {
+    @MainActor func availableDisplays() async throws -> [SCDisplay] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let rokidIDs = await MainActor.run { Set(Self.rokidDisplayIDs()) }
+        let rokidIDs = Set(Self.rokidDisplayIDs())
         return content.displays.filter { !rokidIDs.contains($0.displayID) }
     }
 
@@ -45,7 +45,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         return entries.filter { DisplayFinder.isRokid(name: $0.name) }.map(\.id)
     }
 
-    func start(display: SCDisplay) async {
+    @MainActor func start(display: SCDisplay) async {
         await stop()
         let config = SCStreamConfiguration()
         if let mode = CGDisplayCopyDisplayMode(display.displayID) {
@@ -71,7 +71,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         }
     }
 
-    func stop() async {
+    @MainActor func stop() async {
         if let s = stream {
             stream = nil
             try? await s.stopCapture()
@@ -99,7 +99,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        self.stream = nil
+        Task { @MainActor in self.stream = nil }
         setState(CaptureState.from(error: error))
     }
 }

@@ -21,6 +21,17 @@ struct ScreenGeometryTests {
         }
     }
 
+    @Test func elevationTiltsScreenAroundViewer() {
+        var g = ScreenGeometry()
+        g.elevationDegrees = -10
+        let c = simd_mul(g.quadModel(sourceAspect: 16.0 / 9.0), SIMD4<Float>(0, 0, 0, 1))
+        #expect(abs(Self.deg(atan2(c.y, -c.z)) - -10) < 0.01)
+        #expect(abs(simd_length(SIMD3(c.x, c.y, c.z)) - 2) < 1e-5)
+        // Bildschirm bleibt dem Betrachter zugewandt: Normale zeigt zum Ursprung
+        let n = simd_mul(g.quadModel(sourceAspect: 16.0 / 9.0), SIMD4<Float>(0, 0, 1, 0))
+        #expect(simd_dot(simd_normalize(SIMD3(n.x, n.y, n.z)), -simd_normalize(SIMD3(c.x, c.y, c.z))) > 0.999)
+    }
+
     @Test func screenCenterStaysFixedWhenHeadTurns() {
         let g = ScreenGeometry()
         let pose = HeadPose()

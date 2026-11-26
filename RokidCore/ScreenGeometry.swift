@@ -7,6 +7,8 @@ public struct ScreenGeometry: Sendable, Equatable {
     public var aspect: Float = 16.0 / 9.0
     public var screenAngularWidthDegrees: Float = 36
     public var distance: Float = 2.0
+    /// Höhe der Bildschirmmitte über (+) bzw. unter (−) der Geradeaus-Richtung.
+    public var elevationDegrees: Float = 0
 
     public init() {}
 
@@ -32,10 +34,17 @@ public struct ScreenGeometry: Sendable, Equatable {
     public func quadModel(sourceAspect: Float) -> simd_float4x4 {
         let halfWidth = distance * tan(screenAngularWidthDegrees * .pi / 360)
         let halfHeight = halfWidth / max(sourceAspect, 0.01)
-        return simd_float4x4(columns: (
+        let place = simd_float4x4(columns: (
             SIMD4(halfWidth, 0, 0, 0),
             SIMD4(0, halfHeight, 0, 0),
             SIMD4(0, 0, 1, 0),
             SIMD4(0, 0, -distance, 1)))
+        let a = elevationDegrees * .pi / 180
+        let tilt = simd_float4x4(columns: (
+            SIMD4(1, 0, 0, 0),
+            SIMD4(0, cos(a), sin(a), 0),
+            SIMD4(0, -sin(a), cos(a), 0),
+            SIMD4(0, 0, 0, 1)))
+        return tilt * place
     }
 }

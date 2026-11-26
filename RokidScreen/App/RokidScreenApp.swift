@@ -3,25 +3,76 @@ import RokidCore
 
 @main
 struct RokidScreenApp: App {
-    @StateObject private var sensors: HIDSensorSource
-
-    init() {
-        let s = HIDSensorSource()
-        s.start()
-        _sensors = StateObject(wrappedValue: s)
-    }
+    @StateObject private var model = AppModel()
 
     var body: some Scene {
         MenuBarExtra("Rokid", systemImage: "visionpro") {
-            Text("Brille: \(String(describing: sensors.connection)) · \(Int(sensors.sampleRate)) Hz")
-            Text(String(format: "Roh-Drehung Gerät  X %.0f°  Y %.0f°  Z %.0f°",
-                        sensors.rawDegrees.x, sensors.rawDegrees.y, sensors.rawDegrees.z))
-            Text(String(format: "Kopf  Gieren %.0f°  Nicken %.0f°  Neigen %.0f°",
-                        sensors.headEulerDegrees.x, sensors.headEulerDegrees.y, sensors.headEulerDegrees.z))
-            Button("Roh-Drehung auf 0") { sensors.resetRawDegrees() }
+            MenuView(model: model, sensors: model.sensors)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+struct MenuView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var sensors: HIDSensorSource
+
+    private var sensorLine: String {
+        switch sensors.connection {
+        case .searching: "Brille wird gesucht …"
+        case .connected: "Brille verbunden · \(Int(sensors.sampleRate)) Hz"
+        case .disconnected: "Brille getrennt"
+        }
+    }
+
+    private var captureLine: String {
+        switch model.captureState {
+        case .idle: "Aufnahme: bereit"
+        case .running: "Aufnahme: läuft"
+        case .permissionDenied: "Aufnahme: keine Freigabe"
+        case .failed(let text): "Aufnahme fehlgeschlagen: \(text)"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(sensorLine)
+            Text(captureLine)
+            if model.captureState == .permissionDenied {
+                Text("Bildschirmaufnahme in den Systemeinstellungen erlauben").foregroundStyle(.orange)
+                Button("Systemeinstellungen öffnen") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+                }
+            }
+            if let message = model.message { Text(message).foregroundStyle(.orange) }
+            Divider()
+            Picker("Quelle", selection: $model.selectedDisplayID) {
+                ForEach(model.displays) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .disabled(model.isRunning)
+            HStack {
+                Button(model.isRunning ? "Stopp" : "Start") {
+                    model.isRunning ? model.stop() : model.start()
+                }
+                Button("Neu ausrichten (⌃⌥⌘R)") { model.recenter() }
+                    .disabled(!model.isRunning)
+            }
+            VStack(alignment: .leading) {
+                Text("Bildgröße: \(Int(model.screenAngularWidthDegrees))°")
+                Slider(value: $model.screenAngularWidthDegrees, in: 20...90, step: 1)
+            }
+            VStack(alignment: .leading) {
+                Text("Höhe: \(Int(model.elevationDegrees))°")
+                Slider(value: $model.elevationDegrees, in: -30...30, step: 1)
+            }
+            Picker("Vorausrechnung", selection: $model.predictionMilliseconds) {
+                ForEach([0, 10, 20, 30, 40], id: \.self) { Text("\($0) ms").tag($0) }
+            }
             Divider()
             Button("Beenden") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
+        .padding(14)
+        .frame(width: 320)
     }
 }

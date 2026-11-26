@@ -145,8 +145,6 @@ final class HIDSensorSource: ObservableObject {
         let s = pipeline.snapshot()
         rawDegrees = s.rawDegrees
         headEulerDegrees = Self.euler(s.q)
-        print(String(format: "%@ %.0f Hz  roh X %.1f Y %.1f Z %.1f", String(describing: connection), sampleRate, rawDegrees.x, rawDegrees.y, rawDegrees.z))
-        fflush(stdout)
     }
 
     /// Gieren (um Y), Nicken (um X), Neigen (um Z) in Grad, Reihenfolge Y-X-Z.
