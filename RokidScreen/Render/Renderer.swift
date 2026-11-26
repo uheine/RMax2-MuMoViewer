@@ -1,3 +1,4 @@
+import CoreVideo
 import MetalKit
 import simd
 import RokidCore
@@ -12,11 +13,11 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let poseProvider: () -> (q: simd_quatf, omega: SIMD3<Float>)
-    private let textureProvider: () -> MTLTexture?
+    private let frameProvider: () -> CVMetalTexture?
 
     init?(device: MTLDevice, pixelFormat: MTLPixelFormat,
           pose: @escaping () -> (q: simd_quatf, omega: SIMD3<Float>),
-          texture: @escaping () -> MTLTexture?) {
+          frame: @escaping () -> CVMetalTexture?) {
         guard let queue = device.makeCommandQueue(),
               let library = device.makeDefaultLibrary() else { return nil }
         let desc = MTLRenderPipelineDescriptor()
@@ -27,7 +28,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         self.queue = queue
         self.pipeline = pipeline
         poseProvider = pose
-        textureProvider = texture
+        frameProvider = frame
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -36,7 +37,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         guard let pass = view.currentRenderPassDescriptor,
               let buffer = queue.makeCommandBuffer(),
               let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-        if let tex = textureProvider() {
+        if let frame = frameProvider(), let tex = CVMetalTextureGetTexture(frame) {
+            nonisolated(unsafe) let held = frame
+            buffer.addCompletedHandler { _ in withExtendedLifetime(held) {} }
             let p = poseProvider()  // so spät wie möglich lesen
             let q = HeadPose.predict(q: p.q, omega: p.omega, ahead: predictionSeconds)
             let sourceAspect = Float(tex.width) / Float(max(tex.height, 1))

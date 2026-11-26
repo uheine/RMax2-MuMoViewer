@@ -49,10 +49,10 @@ struct MenuView: View {
             Picker("Quelle", selection: $model.selectedDisplayID) {
                 ForEach(model.displays) { Text($0.name).tag(Optional($0.id)) }
             }
-            .disabled(model.isRunning)
+            .disabled(model.phase != .idle)
             HStack {
-                Button(model.isRunning ? "Stopp" : "Start") {
-                    model.isRunning ? model.stop() : model.start()
+                Button(model.phase == .idle ? "Start" : "Stopp") {
+                    model.phase == .idle ? model.start() : model.stop()
                 }
                 Button("Neu ausrichten (⌃⌥⌘R)") { model.recenter() }
                     .disabled(!model.isRunning)

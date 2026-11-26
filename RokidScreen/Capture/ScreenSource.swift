@@ -26,8 +26,10 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
 
     var state: CaptureState { shared.withLock { $0.state } }
 
-    func latestTexture() -> MTLTexture? {
-        shared.withLockUnchecked { $0.frame }.flatMap(CVMetalTextureGetTexture)
+    /// Neuester Frame. Der Aufrufer muss ihn halten, bis die GPU fertig ist,
+    /// sonst kann SCK den Pixelpuffer schon wiederverwenden.
+    func latestFrame() -> CVMetalTexture? {
+        shared.withLockUnchecked { $0.frame }
     }
 
     /// Alle Monitore außer der Brille selbst.

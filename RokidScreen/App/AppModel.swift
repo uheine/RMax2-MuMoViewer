@@ -11,7 +11,8 @@ struct SourceDisplay: Identifiable, Hashable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var isRunning = false
+    @Published private(set) var phase: RunPhase = .idle
+    var isRunning: Bool { phase == .running }
     @Published var selectedDisplayID: CGDirectDisplayID? {
         didSet { if let id = selectedDisplayID { defaults.set(Int(id), forKey: Keys.display) } }
     }
@@ -43,6 +44,7 @@ final class AppModel: ObservableObject {
     private let source: ScreenSource
     private let window: HeadsetWindow
     private var renderer: Renderer?
+    private var startTask: Task<Void, Never>?
     private var hotKey: HotKey?
     private var scDisplays: [SCDisplay] = []
     private var cancellables = Set<AnyCancellable>()
@@ -68,7 +70,7 @@ final class AppModel: ObservableObject {
         }
         sensors.$connection
             .sink { [weak self] c in
-                guard let self, c == .disconnected, self.isRunning else { return }
+                guard let self, c == .disconnected, self.phase != .idle else { return }
                 self.stop()
                 self.message = "Brille getrennt"
             }
@@ -76,7 +78,7 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.isRunning && Self.rokidScreen() == nil {
+                if self.phase != .idle && Self.rokidScreen() == nil {
                     self.stop()
                     self.message = "Monitor „Rokid Max 2“ nicht gefunden"
                 }
@@ -112,42 +114,59 @@ final class AppModel: ObservableObject {
     }
 
     func start() {
-        guard !isRunning else { return }
+        guard let next = phase.beginStart() else { return }
         message = nil
-        guard let screen = Self.rokidScreen() else {
+        guard Self.rokidScreen() != nil else {
             message = "Monitor „Rokid Max 2“ nicht gefunden"
             return
         }
-        Task {
-            await refreshDisplays()
-            guard let display = scDisplays.first(where: { $0.displayID == selectedDisplayID }) else {
-                if captureState != .permissionDenied { message = "Kein Quellmonitor gewählt" }
-                return
-            }
-            await source.start(display: display)
-            guard source.state == .running else { return }
-            let sensors = self.sensors, source = self.source
-            guard let r = Renderer(device: device, pixelFormat: window.view.colorPixelFormat,
-                                   pose: { sensors.latestPose() }, texture: { source.latestTexture() }) else {
-                message = "Metal-Darstellung nicht verfügbar"
-                await source.stop()
-                return
-            }
-            r.geometry.screenAngularWidthDegrees = screenAngularWidthDegrees
-            r.geometry.elevationDegrees = elevationDegrees
-            r.predictionSeconds = Float(predictionMilliseconds) / 1000
-            renderer = r
-            window.view.delegate = r
-            window.show(on: screen)
-            isRunning = true
-            recenter()
-            await recenterOnceCalibrated()
+        phase = next
+        startTask = Task { await runStart() }
+    }
+
+    private func runStart() async {
+        await refreshDisplays()
+        guard !Task.isCancelled else { return }
+        guard let display = scDisplays.first(where: { $0.displayID == selectedDisplayID }) else {
+            if captureState != .permissionDenied { message = "Kein Quellmonitor gewählt" }
+            phase = .idle
+            return
         }
+        await source.start(display: display)
+        guard !Task.isCancelled else { await source.stop(); return }
+        guard source.state == .running else { phase = .idle; return }
+        // Während der Awaits kann die Brille abgezogen worden sein.
+        let screen = Self.rokidScreen()
+        if let failure = RunPhase.startFailure(rokidPresent: screen != nil, sensor: sensors.connection) {
+            message = failure
+            phase = .idle
+            await source.stop()
+            return
+        }
+        let sensors = self.sensors, source = self.source
+        guard let screen, let r = Renderer(device: device, pixelFormat: window.view.colorPixelFormat,
+                                           pose: { sensors.latestPose() }, frame: { source.latestFrame() }) else {
+            message = "Metal-Darstellung nicht verfügbar"
+            phase = .idle
+            await source.stop()
+            return
+        }
+        r.geometry.screenAngularWidthDegrees = screenAngularWidthDegrees
+        r.geometry.elevationDegrees = elevationDegrees
+        r.predictionSeconds = Float(predictionMilliseconds) / 1000
+        renderer = r
+        window.view.delegate = r
+        window.show(on: screen)
+        phase = .running
+        recenter()
+        await recenterOnceCalibrated()
     }
 
     func stop() {
-        guard isRunning else { return }
-        isRunning = false
+        guard phase != .idle else { return }
+        startTask?.cancel()
+        startTask = nil
+        phase = .idle
         window.hide()
         window.view.delegate = nil
         renderer = nil
@@ -167,9 +186,9 @@ final class AppModel: ObservableObject {
 
     private func captureChanged(_ state: CaptureState) {
         captureState = state
-        switch state {
-        case .failed, .permissionDenied: stop()
-        case .idle, .running: break
+        if let error = state.errorMessage {
+            message = error  // bleibt stehen, auch wenn stop() danach .idle meldet
+            stop()
         }
     }
 }
