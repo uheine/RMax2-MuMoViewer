@@ -1,0 +1,61 @@
+name: RokidScreen
+options:
+  bundleIdPrefix: com.uheine
+  deploymentTarget:
+    macOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  RokidCore:
+    type: framework
+    platform: macOS
+    sources: [RokidCore]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.uheine.RokidCore
+  RokidCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [RokidCoreTests]
+    dependencies:
+      - target: RokidCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  RokidScreen:
+    type: application
+    platform: macOS
+    sources: [RokidScreen]
+    dependencies:
+      - target: RokidCore
+        embed: true
+    info:
+      path: RokidScreen/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: RokidScreen
+        NSScreenCaptureUsageDescription: "RokidScreen zeigt den gewählten Monitor auf der Rokid Max 2."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.uheine.RokidScreen
+        ENABLE_APP_SANDBOX: NO
+schemes:
+  RokidCoreTests:
+    build:
+      targets:
+        RokidCore: all
+        RokidCoreTests: [test]
+    test:
+      targets: [RokidCoreTests]
+  RokidScreen:
+    build:
+      targets:
+        RokidScreen: all
+    run:
+      config: Debug
