@@ -1,0 +1,20 @@
+import Testing
+import Foundation
+import ScreenCaptureKit
+@testable import RokidCore
+
+struct CaptureStateTests {
+    @Test func mapsTccErrorToPermissionDenied() {
+        #expect(CaptureState.from(error: SCStreamError(.userDeclined)) == .permissionDenied)
+        let ns = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue)
+        #expect(CaptureState.from(error: ns) == .permissionDenied)
+    }
+
+    @Test func mapsOtherErrorsToFailed() {
+        let e = NSError(domain: "x", code: 1, userInfo: [NSLocalizedDescriptionKey: "kaputt"])
+        #expect(CaptureState.from(error: e) == .failed("kaputt"))
+        if case .failed = CaptureState.from(error: SCStreamError(.noDisplayList)) {} else {
+            Issue.record("noDisplayList sollte .failed sein")
+        }
+    }
+}
