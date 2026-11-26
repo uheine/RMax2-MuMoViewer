@@ -26,4 +26,10 @@ struct ImuAxisMappingTests {
         let mat = simd_float3x3(m.apply(SIMD3(1, 0, 0)), m.apply(SIMD3(0, 1, 0)), m.apply(SIMD3(0, 0, 1)))
         #expect(abs(simd_determinant(mat) - 1) < 1e-6)
     }
+
+    /// Prüft `apply` selbst: Bei der Identität fiele ein Fehler in Index oder Vorzeichen nicht auf.
+    @Test func applyPermutesAndFlipsAxes() {
+        let swapped = ImuAxisMapping(index: (2, 0, 1), sign: SIMD3(1, -1, 1))
+        #expect(swapped.apply(SIMD3(10, 20, 30)) == SIMD3(30, -10, 20))
+    }
 }

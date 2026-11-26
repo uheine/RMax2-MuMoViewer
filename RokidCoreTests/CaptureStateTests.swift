@@ -17,4 +17,11 @@ struct CaptureStateTests {
             Issue.record("noDisplayList sollte .failed sein")
         }
     }
+
+    @Test func successfulRefreshClearsErrorsButKeepsRunning() {
+        #expect(CaptureState.permissionDenied.afterSuccessfulRefresh == .idle)
+        #expect(CaptureState.failed("x").afterSuccessfulRefresh == .idle)
+        #expect(CaptureState.running.afterSuccessfulRefresh == .running)
+        #expect(CaptureState.idle.afterSuccessfulRefresh == .idle)
+    }
 }

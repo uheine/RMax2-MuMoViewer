@@ -28,6 +28,13 @@ final class HeadsetWindow {
         window = w
     }
 
+    /// Passt das Fenster an, wenn sich Auflösung oder Bildrate der Brille ändern.
+    func follow(_ screen: NSScreen) {
+        guard let window, window.frame != screen.frame || view.preferredFramesPerSecond != screen.maximumFramesPerSecond else { return }
+        window.setFrame(screen.frame, display: true)
+        view.preferredFramesPerSecond = screen.maximumFramesPerSecond
+    }
+
     func hide() {
         window?.orderOut(nil)
         window = nil

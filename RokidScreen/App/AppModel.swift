@@ -37,6 +37,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var displays: [SourceDisplay] = []
     @Published private(set) var captureState: CaptureState = .idle
     @Published private(set) var message: String?
+    @Published private(set) var hotKeyAvailable = true
 
     let sensors = HIDSensorSource()
     private let defaults = UserDefaults.standard
@@ -78,9 +79,14 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.phase != .idle && Self.rokidScreen() == nil {
-                    self.stop()
-                    self.message = "Monitor „Rokid Max 2“ nicht gefunden"
+                if self.phase != .idle {
+                    if let screen = Self.rokidScreen() {
+                        self.window.follow(screen)
+                    } else {
+                        // Gleicher Text wie beim Sensor-Abriss: Welches Ereignis zuerst kommt, ist Zufall.
+                        self.stop()
+                        self.message = "Brille getrennt"
+                    }
                 }
                 Task { await self.refreshDisplays() }
             }
@@ -90,6 +96,7 @@ final class AppModel: ObservableObject {
         hotKey = HotKey(keyCode: HotKey.recenter.keyCode, modifiers: HotKey.recenter.modifiers) { [weak self] in
             self?.recenter()
         }
+        hotKeyAvailable = hotKey?.isRegistered ?? false
         Task { await refreshDisplays() }
     }
 
@@ -107,7 +114,7 @@ final class AppModel: ObservableObject {
             if selectedDisplayID.map({ id in !displays.contains { $0.id == id } }) ?? true {
                 selectedDisplayID = displays.first?.id
             }
-            if captureState == .permissionDenied { captureState = .idle }
+            captureState = captureState.afterSuccessfulRefresh
         } catch {
             captureState = CaptureState.from(error: error)
         }

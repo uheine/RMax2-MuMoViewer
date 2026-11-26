@@ -12,4 +12,9 @@ public enum CaptureState: Equatable, Sendable {
         }
         return .failed(ns.localizedDescription)
     }
+
+    /// Nach einer gelungenen Monitorabfrage sind frühere Fehler überholt; eine laufende Aufnahme bleibt.
+    public var afterSuccessfulRefresh: CaptureState {
+        self == .running ? .running : .idle
+    }
 }

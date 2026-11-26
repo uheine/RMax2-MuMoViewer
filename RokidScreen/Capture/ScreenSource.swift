@@ -48,7 +48,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     @MainActor func start(display: SCDisplay) async {
-        await stop()
+        await stopStream()
         let config = SCStreamConfiguration()
         if let mode = CGDisplayCopyDisplayMode(display.displayID) {
             config.width = mode.pixelWidth
@@ -74,12 +74,17 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     @MainActor func stop() async {
+        await stopStream()
+        setState(.idle)
+    }
+
+    /// Beendet den Stream, ohne einen Zustand zu melden (sonst sähe ein Neustart kurz wie „bereit“ aus).
+    @MainActor private func stopStream() async {
         if let s = stream {
             stream = nil
             try? await s.stopCapture()
         }
         shared.withLockUnchecked { $0.frame = nil }
-        setState(.idle)
     }
 
     private func setState(_ s: CaptureState) {
@@ -101,7 +106,13 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        Task { @MainActor in self.stream = nil }
-        setState(CaptureState.from(error: error))
+        // Nur reagieren, wenn der gemeldete Stream noch der aktuelle ist, nicht ein schon ersetzter.
+        let stopped = ObjectIdentifier(stream)
+        let state = CaptureState.from(error: error)
+        Task { @MainActor in
+            guard let current = self.stream, ObjectIdentifier(current) == stopped else { return }
+            self.stream = nil
+            self.setState(state)
+        }
     }
 }

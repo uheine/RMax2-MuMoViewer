@@ -11,14 +11,11 @@ final class SensorPipeline: @unchecked Sendable {
         var omega = SIMD3<Float>.zero
         var isCalibrated = false
         var count = 0
-        /// Aufsummierte Roh-Drehung je Geräteachse (Grad), nur zur Achsenbestimmung.
-        var rawDegrees = SIMD3<Double>.zero
     }
 
     let mapping: ImuAxisMapping
     private let filter: OrientationFilter
     private let state = OSAllocatedUnfairLock(initialState: Snapshot())
-    private var lastTs: UInt64?
     var onEvent: (@Sendable (HIDEvent) -> Void)?
 
     init(mapping: ImuAxisMapping) {
@@ -28,29 +25,20 @@ final class SensorPipeline: @unchecked Sendable {
 
     func handle(report: UnsafeRawBufferPointer) {
         guard let raw = SensorPacket.parse(report) else { return }
-        var rawStep = SIMD3<Double>.zero
-        if let last = lastTs, raw.timestampNs > last {
-            let dt = Double(raw.timestampNs - last) / 1e9
-            if dt < 0.1 { rawStep = SIMD3<Double>(raw.gyro) * dt * 180 / .pi }
-        }
-        lastTs = raw.timestampNs
         let s = SensorSample(timestampNs: raw.timestampNs, accel: mapping.apply(raw.accel),
                              gyro: mapping.apply(raw.gyro), keys: raw.keys)
         filter.update(s)
         let q = filter.orientation, w = filter.angularVelocity, cal = filter.isCalibrated
-        let step = rawStep
         state.withLock {
-            $0.q = q; $0.omega = w; $0.isCalibrated = cal; $0.count += 1; $0.rawDegrees += step
+            $0.q = q; $0.omega = w; $0.isCalibrated = cal; $0.count += 1
         }
     }
 
     func deviceRemoved() {
         filter.reset()
-        lastTs = nil
     }
 
     func snapshot() -> Snapshot { state.withLock { $0 } }
-    func resetRawDegrees() { state.withLock { $0.rawDegrees = .zero } }
     func takeCount() -> Int { state.withLock { let c = $0.count; $0.count = 0; return c } }
 }
 
@@ -58,13 +46,11 @@ final class SensorPipeline: @unchecked Sendable {
 final class HIDSensorSource: ObservableObject {
     @Published private(set) var connection: SensorConnection = .searching
     @Published private(set) var sampleRate: Double = 0
-    @Published private(set) var rawDegrees = SIMD3<Double>.zero
-    @Published private(set) var headEulerDegrees = SIMD3<Float>.zero
+    /// Gesetzt, wenn macOS die HID-Schnittstelle nicht öffnen ließ.
+    @Published private(set) var openError: String?
 
     let pipeline: SensorPipeline
     private var thread: Thread?
-    private var runLoop: CFRunLoop?
-    private var manager: IOHIDManager?
     private var timer: Timer?
 
     init(mapping: ImuAxisMapping = .rokidMax2) {
@@ -81,11 +67,16 @@ final class HIDSensorSource: ObservableObject {
     func start() {
         guard thread == nil else { return }
         pipeline.onEvent = { [weak self] e in
-            Task { @MainActor in self?.connection = self?.connection.next(after: e) ?? .searching }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.connection = self.connection.next(after: e)
+                }
+            }
         }
         let pipeline = self.pipeline
         let ready = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var created: (IOHIDManager, CFRunLoop)?
+        nonisolated(unsafe) var openStatus = kIOReturnSuccess
         let t = Thread {
             let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
             let match: [String: Any] = [
@@ -109,8 +100,7 @@ final class HIDSensorSource: ObservableObject {
             }, ctx)
             let rl = CFRunLoopGetCurrent()!
             IOHIDManagerScheduleWithRunLoop(m, rl, CFRunLoopMode.defaultMode.rawValue)
-            IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
-            created = (m, rl)
+            openStatus = IOHIDManagerOpen(m, IOOptionBits(kIOHIDOptionsTypeNone))
             ready.signal()
             CFRunLoopRun()
         }
@@ -118,41 +108,16 @@ final class HIDSensorSource: ObservableObject {
         t.qualityOfService = .userInteractive
         t.start()
         ready.wait()
-        manager = created?.0
-        runLoop = created?.1
+        if openStatus != kIOReturnSuccess {
+            openError = String(format: "Sensoren nicht lesbar (IOKit 0x%08x)", openStatus)
+        }
         thread = t
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
 
-    func stop() {
-        timer?.invalidate(); timer = nil
-        if let m = manager, let rl = runLoop {
-            IOHIDManagerUnscheduleFromRunLoop(m, rl, CFRunLoopMode.defaultMode.rawValue)
-            IOHIDManagerClose(m, IOOptionBits(kIOHIDOptionsTypeNone))
-            CFRunLoopStop(rl)
-        }
-        manager = nil; runLoop = nil; thread = nil
-        connection = .searching
-        sampleRate = 0
-    }
-
-    func resetRawDegrees() { pipeline.resetRawDegrees() }
-
     private func tick() {
         sampleRate = Double(pipeline.takeCount())
-        let s = pipeline.snapshot()
-        rawDegrees = s.rawDegrees
-        headEulerDegrees = Self.euler(s.q)
-    }
-
-    /// Gieren (um Y), Nicken (um X), Neigen (um Z) in Grad, Reihenfolge Y-X-Z.
-    static func euler(_ q: simd_quatf) -> SIMD3<Float> {
-        let m = simd_float3x3(q)
-        let pitch = asin(max(-1, min(1, -m[2][1])))
-        let yaw = atan2(m[2][0], m[2][2])
-        let roll = atan2(m[0][1], m[1][1])
-        return SIMD3(yaw, pitch, roll) * 180 / .pi
     }
 }

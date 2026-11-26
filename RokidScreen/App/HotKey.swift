@@ -6,6 +6,8 @@ final class HotKey {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private let handler: () -> Void
+    /// false, wenn das Kürzel schon von einer anderen App belegt ist.
+    private(set) var isRegistered = false
 
     init(keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) {
         self.handler = handler
@@ -18,7 +20,12 @@ final class HotKey {
             return noErr
         }, 1, &spec, ctx, &handlerRef)
         let id = EventHotKeyID(signature: OSType(0x524B_4944), id: 1)  // 'RKID'
-        RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
+        isRegistered = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef) == noErr
+    }
+
+    isolated deinit {
+        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        if let handlerRef { RemoveEventHandler(handlerRef) }
     }
 
     static let recenter = (keyCode: UInt32(kVK_ANSI_R), modifiers: UInt32(controlKey | optionKey | cmdKey))

@@ -18,7 +18,8 @@ struct MenuView: View {
     @ObservedObject var sensors: HIDSensorSource
 
     private var sensorLine: String {
-        switch sensors.connection {
+        if let error = sensors.openError { return error }
+        return switch sensors.connection {
         case .searching: "Brille wird gesucht …"
         case .connected: "Brille verbunden · \(Int(sensors.sampleRate)) Hz"
         case .disconnected: "Brille getrennt"
@@ -56,6 +57,9 @@ struct MenuView: View {
                 }
                 Button("Neu ausrichten (⌃⌥⌘R)") { model.recenter() }
                     .disabled(!model.isRunning)
+            }
+            if !model.hotKeyAvailable {
+                Text("⌃⌥⌘R ist von einer anderen App belegt").foregroundStyle(.orange)
             }
             VStack(alignment: .leading) {
                 Text("Bildgröße: \(Int(model.screenAngularWidthDegrees))°")
