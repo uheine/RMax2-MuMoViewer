@@ -63,7 +63,7 @@ struct MenuView: View {
             }
             VStack(alignment: .leading) {
                 Text("Höhe: \(Int(model.elevationDegrees))°")
-                Slider(value: $model.elevationDegrees, in: -30...30, step: 1)
+                Slider(value: $model.elevationDegrees, in: -90...90, step: 1)
             }
             Picker("Vorausrechnung", selection: $model.predictionMilliseconds) {
                 ForEach([0, 10, 20, 30, 40], id: \.self) { Text("\($0) ms").tag($0) }
