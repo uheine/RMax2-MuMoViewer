@@ -17,4 +17,15 @@ public enum CaptureState: Equatable, Sendable {
     public var afterSuccessfulRefresh: CaptureState {
         self == .running ? .running : .idle
     }
+
+    /// Gesamtzustand mehrerer gleichzeitiger Aufnahmen: erster Fehler, sonst „läuft“, sobald eine läuft.
+    public static func combined(_ states: [CaptureState]) -> CaptureState {
+        if let error = states.first(where: { $0 == .permissionDenied || $0.isFailure }) { return error }
+        return states.contains(.running) ? .running : .idle
+    }
+
+    private var isFailure: Bool {
+        if case .failed = self { return true }
+        return false
+    }
 }

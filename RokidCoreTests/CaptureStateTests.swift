@@ -24,4 +24,11 @@ struct CaptureStateTests {
         #expect(CaptureState.running.afterSuccessfulRefresh == .running)
         #expect(CaptureState.idle.afterSuccessfulRefresh == .idle)
     }
+
+    @Test func combinesSeveralStreams() {
+        #expect(CaptureState.combined([]) == .idle)
+        #expect(CaptureState.combined([.running, .idle]) == .running)
+        #expect(CaptureState.combined([.running, .failed("x")]) == .failed("x"))
+        #expect(CaptureState.combined([.idle, .permissionDenied]) == .permissionDenied)
+    }
 }

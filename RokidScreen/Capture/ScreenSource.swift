@@ -33,7 +33,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     /// Alle Monitore außer der Brille selbst.
-    @MainActor func availableDisplays() async throws -> [SCDisplay] {
+    @MainActor static func availableDisplays() async throws -> [SCDisplay] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let rokidIDs = Set(Self.rokidDisplayIDs())
         return content.displays.filter { !rokidIDs.contains($0.displayID) }

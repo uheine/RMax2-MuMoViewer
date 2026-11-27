@@ -30,8 +30,21 @@ public struct ScreenGeometry: Sendable, Equatable {
             SIMD4(0, 0, z * near, 0)))
     }
 
-    /// Bildet das Einheitsquadrat (−1…1) auf den Bildschirm vor dem Betrachter ab.
-    public func quadModel(sourceAspect: Float) -> simd_float4x4 {
+    /// Abstand zwischen nebeneinanderliegenden Bildschirmen.
+    public var gapDegrees: Float = 2
+
+    /// Seitliche Drehung (Grad, + = links) der Bildschirmmitten, symmetrisch um geradeaus.
+    /// Jeder Bildschirm überspannt genau `screenAngularWidthDegrees`, daher überlappen sie nie.
+    public func yawOffsets(count: Int) -> [Float] {
+        guard count > 0 else { return [] }
+        let step = screenAngularWidthDegrees + gapDegrees
+        let first = step * Float(count - 1) / 2
+        return (0..<count).map { first - step * Float($0) }
+    }
+
+    /// Bildet das Einheitsquadrat (−1…1) auf den Bildschirm vor dem Betrachter ab,
+    /// um `yawDegrees` zur Seite gedreht (+ = links).
+    public func quadModel(sourceAspect: Float, yawDegrees: Float = 0) -> simd_float4x4 {
         let halfWidth = distance * tan(screenAngularWidthDegrees * .pi / 360)
         let halfHeight = halfWidth / max(sourceAspect, 0.01)
         let place = simd_float4x4(columns: (
@@ -45,6 +58,12 @@ public struct ScreenGeometry: Sendable, Equatable {
             SIMD4(0, cos(a), sin(a), 0),
             SIMD4(0, -sin(a), cos(a), 0),
             SIMD4(0, 0, 0, 1)))
-        return tilt * place
+        let y = yawDegrees * .pi / 180
+        let yaw = simd_float4x4(columns: (
+            SIMD4(cos(y), 0, -sin(y), 0),
+            SIMD4(0, 1, 0, 0),
+            SIMD4(sin(y), 0, cos(y), 0),
+            SIMD4(0, 0, 0, 1)))
+        return yaw * tilt * place
     }
 }

@@ -47,8 +47,15 @@ struct MenuView: View {
             }
             if let message = model.message { Text(message).foregroundStyle(.orange) }
             Divider()
-            Picker("Quelle", selection: $model.selectedDisplayID) {
-                ForEach(model.displays) { Text($0.name).tag(Optional($0.id)) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Quellen (bis zu \(AppModel.maxSources), nebeneinander)")
+                ForEach(model.displays) { display in
+                    let selected = model.selectedDisplayIDs.contains(display.id)
+                    Toggle(display.name, isOn: Binding(get: { selected },
+                                                       set: { _ in model.toggleSource(display.id) }))
+                        .disabled(selected ? model.selectedDisplayIDs.count == 1
+                                           : model.selectedDisplayIDs.count >= AppModel.maxSources)
+                }
             }
             .disabled(model.phase != .idle)
             HStack {

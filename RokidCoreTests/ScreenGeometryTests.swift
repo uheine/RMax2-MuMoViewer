@@ -41,4 +41,23 @@ struct ScreenGeometryTests {
         #expect(clip.x / clip.w < 0)
         #expect(clip.z / clip.w > 0 && clip.z / clip.w < 1)
     }
+
+    @Test func yawOffsetsAreSymmetricAndDoNotOverlap() {
+        var g = ScreenGeometry()
+        g.screenAngularWidthDegrees = 36
+        g.gapDegrees = 2
+        #expect(g.yawOffsets(count: 1) == [0])
+        #expect(g.yawOffsets(count: 2) == [19, -19])
+        #expect(g.yawOffsets(count: 0).isEmpty)
+    }
+
+    @Test func yawTurnsScreenToTheLeft() {
+        let g = ScreenGeometry()
+        let m = g.quadModel(sourceAspect: 16.0 / 9.0, yawDegrees: 19)
+        let c = simd_mul(m, SIMD4<Float>(0, 0, 0, 1))
+        #expect(abs(Self.deg(atan2(-c.x, -c.z)) - 19) < 0.01)
+        // Rechte Kante des linken Bildschirms liegt 1° links von geradeaus.
+        let edge = simd_mul(m, SIMD4<Float>(1, 0, 0, 1))
+        #expect(abs(Self.deg(atan2(-edge.x, -edge.z)) - 1) < 0.01)
+    }
 }
