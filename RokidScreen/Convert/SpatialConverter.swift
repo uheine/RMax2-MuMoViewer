@@ -20,11 +20,8 @@ enum ConvertError: LocalizedError {
 
 /// Wandelt ein Apple-Spatial-Video (MV-HEVC) in ein Full-SBS-Video (links | rechts, HEVC) um.
 /// Audio wird unverändert übernommen.
-final class SpatialConverter: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "SpatialConverter")
+final class SpatialConverter: Sendable {
     private let context = CIContext()
-    private var reader: AVAssetReader?
-    private var writer: AVAssetWriter?
 
     func convert(from input: URL, to output: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: input)
@@ -37,15 +34,13 @@ final class SpatialConverter: @unchecked Sendable {
         try? FileManager.default.removeItem(at: output)
         let reader = try AVAssetReader(asset: asset)
         let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
-        self.reader = reader
-        self.writer = writer
 
         let videoOut = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
             AVVideoDecompressionPropertiesKey: [
                 kVTDecompressionPropertyKey_RequestedMVHEVCVideoLayerIDs as String: [0, 1],
             ],
         ])
-        reader.add(videoOut)
+        let videoProvider = reader.outputProvider(for: videoOut)
 
         let width = Int(size.width) * 2, height = Int(size.height)
         let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -55,123 +50,94 @@ final class SpatialConverter: @unchecked Sendable {
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 30_000_000],
         ])
         videoIn.transform = transform
-        videoIn.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoIn, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: width,
-            kCVPixelBufferHeightKey as String: height,
-        ])
-        writer.add(videoIn)
+        let videoReceiver = writer.inputPixelBufferReceiver(for: videoIn, pixelBufferAttributes: .init(
+            pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA),
+            size: CVImageSize(width: width, height: height)))
 
-        var audioOut: AVAssetReaderTrackOutput?
-        var audioIn: AVAssetWriterInput?
+        var audioProvider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>?
+        var audioReceiver: AVAssetWriterInput.SampleBufferReceiver?
         if let audioTrack {
-            let out = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
-            reader.add(out)
-            let inp = AVAssetWriterInput(mediaType: .audio, outputSettings: nil)
-            inp.expectsMediaDataInRealTime = false
-            writer.add(inp)
-            audioOut = out
-            audioIn = inp
+            audioProvider = reader.outputProvider(for: AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil))
+            audioReceiver = writer.inputReceiver(for: AVAssetWriterInput(mediaType: .audio, outputSettings: nil))
         }
 
-        guard reader.startReading() else { throw ConvertError.readerFailed(reader.error?.localizedDescription ?? "unbekannt") }
-        guard writer.startWriting() else { throw ConvertError.writerFailed(writer.error?.localizedDescription ?? "unbekannt") }
+        do {
+            try reader.start()
+            try writer.start()
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw error
+        }
         writer.startSession(atSourceTime: .zero)
 
-        let state = Pump()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let group = DispatchGroup()
-                group.enter()
-                videoIn.requestMediaDataWhenReady(on: queue) { [self] in
-                    while videoIn.isReadyForMoreMediaData {
-                        guard !state.failed, let sample = videoOut.copyNextSampleBuffer() else {
-                            videoIn.markAsFinished()
-                            group.leave()
-                            return
-                        }
-                        do {
-                            try append(sample, to: adaptor, width: width, height: height)
-                            if duration > 0 { progress(min(sample.presentationTimeStamp.seconds / duration, 1)) }
-                        } catch {
-                            state.fail(error)
-                            videoIn.markAsFinished()
-                            group.leave()
-                            return
-                        }
-                    }
-                }
-                if let audioIn, let audioOut {
-                    group.enter()
-                    audioIn.requestMediaDataWhenReady(on: queue) {
-                        while audioIn.isReadyForMoreMediaData {
-                            guard !state.failed, let sample = audioOut.copyNextSampleBuffer() else {
-                                audioIn.markAsFinished()
-                                group.leave()
-                                return
-                            }
-                            audioIn.append(sample)
-                        }
-                    }
-                }
-                group.notify(queue: queue) { [self] in
-                    if let error = state.error {
-                        reader.cancelReading()
-                        writer.cancelWriting()
-                        continuation.resume(throwing: error)
-                    } else if reader.status == .failed {
-                        writer.cancelWriting()
-                        continuation.resume(throwing: ConvertError.readerFailed(reader.error?.localizedDescription ?? "unbekannt"))
-                    } else {
-                        writer.finishWriting {
-                            if writer.status == .completed {
-                                continuation.resume()
-                            } else {
-                                continuation.resume(throwing: ConvertError.writerFailed(writer.error?.localizedDescription ?? "unbekannt"))
-                            }
-                        }
-                    }
+        // Video und Audio laufen als eigene Tasks, damit sich die Spuren nicht gegenseitig blockieren.
+        let videoTask = Task { [self] in
+            defer { videoReceiver.finish() }
+            while let sample = try await videoProvider.next() {
+                try Task.checkCancellation()
+                let frame = try compose(sample, pool: videoReceiver.pixelBufferPool, width: width, height: height)
+                try await videoReceiver.append(frame, with: sample.presentationTimeStamp)
+                if duration > 0 { progress(min(sample.presentationTimeStamp.seconds / duration, 1)) }
+            }
+        }
+        var audioTask: Task<Void, Error>?
+        if let audioProvider, let audioReceiver {
+            audioTask = Task {
+                defer { audioReceiver.finish() }
+                while let sample = try await audioProvider.next() {
+                    try Task.checkCancellation()
+                    try await audioReceiver.append(sample)
                 }
             }
-        } onCancel: {
-            state.fail(CancellationError())
         }
-        self.reader = nil
-        self.writer = nil
+        let tasks = [videoTask, audioTask].compactMap { $0 }
+
+        do {
+            try await withTaskCancellationHandler {
+                for task in tasks { try await task.value }
+            } onCancel: {
+                tasks.forEach { $0.cancel() }
+            }
+        } catch {
+            tasks.forEach { $0.cancel() }
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw error
+        }
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            throw ConvertError.readerFailed(reader.error?.localizedDescription ?? "unbekannt")
+        }
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw ConvertError.writerFailed(writer.error?.localizedDescription ?? "unbekannt")
+        }
         progress(1)
     }
 
-    private func append(_ sample: CMSampleBuffer, to adaptor: AVAssetWriterInputPixelBufferAdaptor,
-                        width: Int, height: Int) throws {
-        guard let tagged = sample.taggedBuffers else { throw ConvertError.notStereo }
-        var left: CVPixelBuffer?, right: CVPixelBuffer?
+    /// Legt linkes und rechtes Auge nebeneinander in einen neuen Pixelpuffer.
+    private func compose(_ sample: CMReadySampleBuffer<CMSampleBuffer.DynamicContent>,
+                         pool: CVMutablePixelBuffer.Pool?, width: Int, height: Int) throws -> CVReadOnlyPixelBuffer {
+        guard case .taggedBuffers(let tagged) = sample.content else { throw ConvertError.notStereo }
+        var left: CVReadOnlyPixelBuffer?, right: CVReadOnlyPixelBuffer?
         for item in tagged {
-            guard case .pixelBuffer(let buffer) = item.buffer else { continue }
+            guard case .pixelBuffer(let buffer) = item.content else { continue }
             if item.tags.contains(.stereoView(.leftEye)) { left = buffer }
             if item.tags.contains(.stereoView(.rightEye)) { right = buffer }
         }
         guard let left, let right else { throw ConvertError.notStereo }
-        guard let pool = adaptor.pixelBufferPool else { throw ConvertError.writerFailed("kein Pixelpuffer-Pool") }
-        var out: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &out)
-        guard let out else { throw ConvertError.writerFailed("kein Pixelpuffer") }
+        guard let pool else { throw ConvertError.writerFailed("kein Pixelpuffer-Pool") }
+        let out = try pool.makeMutablePixelBuffer()
         let eyeWidth = CGFloat(width / 2)
-        let rightShifted = CIImage(cvPixelBuffer: right).transformed(by: CGAffineTransform(translationX: eyeWidth, y: 0))
-        let combined = rightShifted.composited(over: CIImage(cvPixelBuffer: left))
-        context.render(combined, to: out, bounds: CGRect(x: 0, y: 0, width: width, height: height),
-                       colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        guard adaptor.append(out, withPresentationTime: sample.presentationTimeStamp) else {
-            throw ConvertError.writerFailed(writer?.error?.localizedDescription ?? "unbekannt")
+        let leftImage = left.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+        let rightImage = right.withUnsafeBuffer { CIImage(cvPixelBuffer: $0) }
+        let combined = rightImage.transformed(by: CGAffineTransform(translationX: eyeWidth, y: 0)).composited(over: leftImage)
+        out.withUnsafeBuffer { buffer in
+            context.render(combined, to: buffer, bounds: CGRect(x: 0, y: 0, width: width, height: height),
+                           colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         }
+        return CVReadOnlyPixelBuffer(out)
     }
-}
-
-/// Gemeinsamer Fehlerzustand von Video- und Audio-Schleife.
-private final class Pump: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Error?
-    var error: Error? { lock.withLock { stored } }
-    var failed: Bool { error != nil }
-    func fail(_ error: Error) { lock.withLock { if stored == nil { stored = error } } }
 }
