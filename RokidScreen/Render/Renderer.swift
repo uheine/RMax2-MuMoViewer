@@ -46,7 +46,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             let p = poseProvider()  // so spät wie möglich lesen
             let q = HeadPose.predict(q: p.q, omega: p.omega, ahead: predictionSeconds)
             let viewProjection = geometry.projection() * pose.view(from: q)
-            let yaws = geometry.yawOffsets(count: textures.count)
+            let placements = geometry.placements(count: textures.count)
             let target = pass.colorAttachments[0].texture
             let width = target?.width ?? Int(view.drawableSize.width)
             let height = target?.height ?? Int(view.drawableSize.height)
@@ -58,11 +58,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                                                 znear: 0, zfar: 1))
                 var uvRect = stereoMode.uvRect(eye: eye)
                 encoder.setVertexBytes(&uvRect, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
-                for (tex, yaw) in zip(textures, yaws) {
+                for (tex, place) in zip(textures, placements) {
                     guard let tex else { continue }
                     let textureAspect = Float(tex.width) / Float(max(tex.height, 1))
                     let sourceAspect = stereoMode.eyeAspect(textureAspect: textureAspect)
-                    var mvp = viewProjection * geometry.quadModel(sourceAspect: sourceAspect, yawDegrees: yaw)
+                    var mvp = viewProjection * geometry.quadModel(sourceAspect: sourceAspect, yawDegrees: place.yawDegrees,
+                                                                        turnDegrees: place.turnDegrees)
                     encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.stride, index: 0)
                     encoder.setFragmentTexture(tex, index: 0)
                     encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)

@@ -30,6 +30,18 @@ final class AppModel: ObservableObject {
             defaults.set(elevationDegrees, forKey: Keys.elevation)
         }
     }
+    @Published var gapDegrees: Float {
+        didSet {
+            renderer?.geometry.gapDegrees = gapDegrees
+            defaults.set(gapDegrees, forKey: Keys.gap)
+        }
+    }
+    @Published var panelTurnDegrees: Float {
+        didSet {
+            renderer?.geometry.panelTurnDegrees = panelTurnDegrees
+            defaults.set(panelTurnDegrees, forKey: Keys.turn)
+        }
+    }
     @Published var predictionMilliseconds: Int {
         didSet {
             renderer?.predictionSeconds = Float(predictionMilliseconds) / 1000
@@ -61,7 +73,7 @@ final class AppModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private enum Keys {
-        static let display = "sourceDisplayID", displays = "sourceDisplayIDs", width = "screenAngularWidth", prediction = "predictionMs", elevation = "elevationDegrees", stereo = "stereoMode"
+        static let display = "sourceDisplayID", displays = "sourceDisplayIDs", width = "screenAngularWidth", prediction = "predictionMs", elevation = "elevationDegrees", stereo = "stereoMode", gap = "gapDegrees", turn = "panelTurnDegrees"
     }
     static let defaultPredictionMilliseconds = 20
 
@@ -80,6 +92,8 @@ final class AppModel: ObservableObject {
         let w = defaults.float(forKey: Keys.width)
         screenAngularWidthDegrees = w == 0 ? 36 : w
         elevationDegrees = defaults.float(forKey: Keys.elevation)
+        gapDegrees = defaults.object(forKey: Keys.gap) as? Float ?? ScreenGeometry().gapDegrees
+        panelTurnDegrees = defaults.float(forKey: Keys.turn)
         stereoMode = defaults.string(forKey: Keys.stereo).flatMap(StereoMode.init(rawValue:)) ?? .off
         predictionMilliseconds = defaults.object(forKey: Keys.prediction) as? Int ?? Self.defaultPredictionMilliseconds
 
@@ -187,6 +201,8 @@ final class AppModel: ObservableObject {
         }
         r.geometry.screenAngularWidthDegrees = screenAngularWidthDegrees
         r.geometry.elevationDegrees = elevationDegrees
+        r.geometry.gapDegrees = gapDegrees
+        r.geometry.panelTurnDegrees = panelTurnDegrees
         r.predictionSeconds = Float(predictionMilliseconds) / 1000
         r.stereoMode = stereoMode
         renderer = r

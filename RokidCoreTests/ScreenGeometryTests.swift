@@ -42,22 +42,48 @@ struct ScreenGeometryTests {
         #expect(clip.z / clip.w > 0 && clip.z / clip.w < 1)
     }
 
-    @Test func yawOffsetsAreSymmetricAndDoNotOverlap() {
+    static func yawOf(_ m: simd_float4x4, x: Float) -> Float {
+        let p = simd_mul(m, SIMD4<Float>(x, 0, 0, 1))
+        return deg(atan2(-p.x, -p.z))
+    }
+
+    @Test func placementsAreSymmetric() {
         var g = ScreenGeometry()
         g.screenAngularWidthDegrees = 36
-        g.gapDegrees = 2
-        #expect(g.yawOffsets(count: 1) == [0])
-        #expect(g.yawOffsets(count: 2) == [19, -19])
-        #expect(g.yawOffsets(count: 0).isEmpty)
+        g.gapDegrees = 4
+        #expect(g.placements(count: 0).isEmpty)
+        #expect(g.placements(count: 1) == [.init(yawDegrees: 0, turnDegrees: 0)])
+        let two = g.placements(count: 2)
+        #expect(abs(two[0].yawDegrees - 20) < 1e-4 && abs(two[1].yawDegrees + 20) < 1e-4)
+    }
+
+    @Test(arguments: [Float(-30), 0, 30, 60])
+    func innerEdgesKeepGapForAnyTurn(turn: Float) {
+        var g = ScreenGeometry()
+        g.gapDegrees = 6
+        g.panelTurnDegrees = turn
+        let p = g.placements(count: 2)
+        let left = g.quadModel(sourceAspect: 16.0 / 9.0, yawDegrees: p[0].yawDegrees, turnDegrees: p[0].turnDegrees)
+        let right = g.quadModel(sourceAspect: 16.0 / 9.0, yawDegrees: p[1].yawDegrees, turnDegrees: p[1].turnDegrees)
+        let gap = Self.yawOf(left, x: 1) - Self.yawOf(right, x: -1)
+        #expect(abs(gap - 6) < 0.01)
+    }
+
+    @Test func positiveTurnMakesScreensFlatter() {
+        var g = ScreenGeometry()
+        g.panelTurnDegrees = 20
+        let p = g.placements(count: 2)
+        let m = g.quadModel(sourceAspect: 16.0 / 9.0, yawDegrees: p[0].yawDegrees, turnDegrees: p[0].turnDegrees)
+        let n = simd_mul(m, SIMD4<Float>(0, 0, 1, 0))
+        // Normale des linken Bildschirms weicht um (Seitenwinkel − 20°) von geradeaus ab.
+        #expect(abs(Self.deg(atan2(n.x, n.z)) - (p[0].yawDegrees - 20)) < 0.01)
     }
 
     @Test func yawTurnsScreenToTheLeft() {
         let g = ScreenGeometry()
         let m = g.quadModel(sourceAspect: 16.0 / 9.0, yawDegrees: 19)
-        let c = simd_mul(m, SIMD4<Float>(0, 0, 0, 1))
-        #expect(abs(Self.deg(atan2(-c.x, -c.z)) - 19) < 0.01)
-        // Rechte Kante des linken Bildschirms liegt 1° links von geradeaus.
-        let edge = simd_mul(m, SIMD4<Float>(1, 0, 0, 1))
-        #expect(abs(Self.deg(atan2(-edge.x, -edge.z)) - 1) < 0.01)
+        #expect(abs(Self.yawOf(m, x: 0) - 19) < 0.01)
+        // Rechte Kante liegt 18° rechts der Mitte.
+        #expect(abs(Self.yawOf(m, x: 1) - 1) < 0.01)
     }
 }
