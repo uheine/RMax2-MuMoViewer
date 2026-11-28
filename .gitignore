@@ -6,3 +6,4 @@ xcuserdata/
 spike/*/target/
 *.xcodeproj
 .superpowers/
+.claude-flow/

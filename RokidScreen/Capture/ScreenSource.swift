@@ -14,7 +14,7 @@ final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     }
 
     private let shared = OSAllocatedUnfairLock(uncheckedState: Shared())
-    private let queue = DispatchQueue(label: "RokidScreen.capture", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "RokidMuMoViewer.capture", qos: .userInteractive)
     private var textureCache: CVMetalTextureCache?
     private var stream: SCStream?
     var onStateChange: (@Sendable (CaptureState) -> Void)?

@@ -2,7 +2,7 @@ import SwiftUI
 import RokidCore
 
 @main
-struct RokidScreenApp: App {
+struct RokidMuMoViewerApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -75,6 +75,19 @@ struct MenuView: View {
             VStack(alignment: .leading) {
                 Text("Höhe: \(Int(model.elevationDegrees))°")
                 Slider(value: $model.elevationDegrees, in: -90...90, step: 1)
+            }
+            if model.selectedDisplayIDs.count > 1 {
+                VStack(alignment: .leading) {
+                    Text("Abstand: \(Int(model.gapDegrees))°")
+                    Slider(value: $model.gapDegrees, in: 0...40, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Drehung der Flächen: \(Int(model.panelTurnDegrees))°")
+                    Slider(value: $model.panelTurnDegrees,
+                           in: ScreenGeometry.panelTurnRange, step: 1)
+                    Text("0° = zu dir gedreht, + flacher, − stärker eingedreht")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Picker("3D-Modus", selection: $model.stereoMode) {
                 Text("Aus (Brille 2D)").tag(StereoMode.off)
