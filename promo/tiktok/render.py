@@ -65,6 +65,21 @@ def track(t, keys):
     return keys[-1][1]
 
 
+REPO = "uheine/rokid-mumoviewer"
+MONO = "/System/Library/Fonts/SFNSMono.ttf"
+
+
+def repo_pill(d, text, y, alpha, size=46):
+    """Helle Pille mit dem Repo-Link in Monospace, zentriert."""
+    if alpha <= 0:
+        return
+    fm = font(size, "Bold", MONO)
+    w = fm.getlength(text)
+    d.rounded_rectangle([CX - w / 2 - 30, y, CX + w / 2 + 30, y + size + 46], (size + 46) // 2,
+                        fill=(255, 255, 255, int(235 * clamp(alpha))))
+    d.text((CX - w / 2, y + 21), text, font=fm, fill=INK + (int(255 * clamp(alpha)),))
+
+
 def window(t, t_in, t_out, fade=0.3):
     return clamp((t - t_in) / fade) * clamp((t_out - t) / fade)
 
@@ -364,9 +379,10 @@ class Video:
         a = window(t, 23.3, DURATION + 1, 0.4)
         logo_mark(ov, a, cy=300)
         text_block(d, "Rokid MuMoViewer", 420, 88, a, weight="Black")
-        text_block(d, "Für den Mac mit macOS 27", 1250, 54, a, color=MINT, weight="Bold")
-        text_block(d, "Brille: Rokid Max 2", 1330, 44, a, color=GRAY, weight="Semibold")
-        text_block(d, "Nicht mit Rokid verbunden.", 1480, 34, a, color=GRAY, weight="Regular")
+        y = text_block(d, "Jetzt auf GitHub", 1200, 54, a, color=MINT, weight="Bold")
+        repo_pill(d, REPO, y + 14, a)
+        text_block(d, "Für macOS 27 und die Rokid Max 2", y + 150, 40, a, color=GRAY, weight="Semibold")
+        text_block(d, "Nicht mit Rokid verbunden.", 1490, 34, a, color=GRAY, weight="Regular")
 
         fr.alpha_composite(ov)
         return fr.convert("RGB")

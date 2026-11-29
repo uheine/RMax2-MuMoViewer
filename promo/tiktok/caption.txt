@@ -1,2 +1,2 @@
-Bis zu zwei Mac-Monitore als feste Bildschirme im Raum, auf der Rokid Max 2. Dreh den Kopf, das Bild bleibt stehen. Größe, Höhe, Abstand und Winkel stellst du in der Menüleiste ein. Dazu laufen 3D-Videos im SBS-Format, und Spatial Videos vom iPhone wandelt die App in SBS um. Nicht mit Rokid verbunden.
+Bis zu zwei Mac-Monitore als feste Bildschirme im Raum, auf der Rokid Max 2. Dreh den Kopf, das Bild bleibt stehen. Größe, Höhe, Abstand und Winkel stellst du in der Menüleiste ein. Dazu laufen 3D-Videos im SBS-Format, und Spatial Videos vom iPhone wandelt die App in SBS um. Code und Infos: github.com/uheine/rokid-mumoviewer (nicht mit Rokid verbunden)
 #macos #rokidmax2 #arbrille #multimonitor #homeoffice #spatialvideo
