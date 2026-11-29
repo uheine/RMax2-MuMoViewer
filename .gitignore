@@ -7,3 +7,6 @@ spike/*/target/
 *.xcodeproj
 .superpowers/
 .claude-flow/
+promo/tiktok/out/
+promo/tiktok/.venv/
+__pycache__/
