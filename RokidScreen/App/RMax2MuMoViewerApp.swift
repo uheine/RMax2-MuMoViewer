@@ -2,7 +2,7 @@ import SwiftUI
 import RokidCore
 
 @main
-struct RokidMuMoViewerApp: App {
+struct RMax2MuMoViewerApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {

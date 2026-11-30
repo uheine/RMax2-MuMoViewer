@@ -14,13 +14,17 @@ Menüleisten-App für macOS, die bis zu zwei Mac-Monitore als feste Bildschirme 
 
 macOS 27 und eine Rokid Max 2. Andere Brillen werden nicht unterstützt, weil die App das Sensorformat genau dieses Modells liest. Beim ersten Start fragt macOS nach der Erlaubnis zur Bildschirmaufnahme. Die Sensoren liest die App über HID, dafür sind keine Root-Rechte nötig.
 
+## Installieren
+
+Die App gibt es als öffentliche Beta über TestFlight: [testflight.apple.com/join/rFV6NKV4](https://testflight.apple.com/join/rFV6NKV4). Dafür braucht man die TestFlight-App für macOS.
+
 ## Selbst bauen
 
 Das Xcode-Projekt entsteht aus `project.yml` mit [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```bash
 xcodegen generate
-open RokidMuMoViewer.xcodeproj
+open RMax2MuMoViewer.xcodeproj
 ```
 
 In `project.yml` steht mein Apple-Team. Für einen eigenen Build dort das eigene Team eintragen.
