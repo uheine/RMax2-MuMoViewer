@@ -52,13 +52,13 @@ targets:
       path: RokidScreen/Info.plist
       properties:
         LSUIElement: true
-        CFBundleDisplayName: Rokid MuMoViewer
+        CFBundleDisplayName: RMax2 MuMoViewer
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.utilities
         ITSAppUsesNonExemptEncryption: false
         NSHumanReadableCopyright: "© 2026 Ulrich Heine"
-        NSScreenCaptureUsageDescription: "Rokid MuMoViewer zeigt die gewählten Monitore auf der Rokid Max 2."
+        NSScreenCaptureUsageDescription: "RMax2 MuMoViewer zeigt die gewählten Monitore auf der Rokid Max 2."
     entitlements:
       path: RokidScreen/RokidMuMoViewer.entitlements
       properties:
@@ -69,7 +69,7 @@ targets:
         com.apple.security.files.user-selected.read-write: true
     settings:
       base:
-        PRODUCT_NAME: Rokid MuMoViewer
+        PRODUCT_NAME: RMax2 MuMoViewer
         PRODUCT_MODULE_NAME: RokidMuMoViewer
         PRODUCT_BUNDLE_IDENTIFIER: com.uheine.RokidMuMoViewer
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

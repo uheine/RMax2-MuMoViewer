@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Rokid MuMoViewer</string>
+	<string>RMax2 MuMoViewer</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -29,6 +29,6 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Ulrich Heine</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Rokid MuMoViewer zeigt die gewählten Monitore auf der Rokid Max 2.</string>
+	<string>RMax2 MuMoViewer zeigt die gewählten Monitore auf der Rokid Max 2.</string>
 </dict>
 </plist>

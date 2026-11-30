@@ -6,7 +6,7 @@ struct RokidMuMoViewerApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        MenuBarExtra("Rokid", systemImage: "visionpro") {
+        MenuBarExtra("RMax2", systemImage: "visionpro") {
             MenuView(model: model, sensors: model.sensors)
         }
         .menuBarExtraStyle(.window)
